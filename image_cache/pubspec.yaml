@@ -1,0 +1,21 @@
+name: gobely_image_cache
+description: Persistent feed image cache and navigation-window policy for Gobely.
+version: 0.1.0
+homepage: https://gobely.com
+
+environment:
+  sdk: ^3.10.7
+  flutter: '>=3.3.0'
+
+dependencies:
+  crypto: ^3.0.6
+  flutter:
+    sdk: flutter
+  path_provider: ^2.1.4
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
