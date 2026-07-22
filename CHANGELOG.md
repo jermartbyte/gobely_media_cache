@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0
 
 - Add deterministic physical iOS quota pressure coverage using loopback HLS.
 - Verify 450/500 MiB cleanup while a pinned `video_player` remains active.

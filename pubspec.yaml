@@ -1,6 +1,6 @@
 name: gobely_media_cache
 description: Native persistent media cache and HLS playback for Gobely.
-version: 0.1.0
+version: 0.2.0
 homepage: https://gobely.com
 
 environment:
