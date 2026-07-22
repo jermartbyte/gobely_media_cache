@@ -2,8 +2,10 @@ import 'dart:collection';
 
 import 'src/gobely_image_cache_backend_stub.dart'
     if (dart.library.io) 'src/gobely_image_cache_backend_io.dart';
+import 'src/gobely_cached_image_provider.dart';
 import 'src/gobely_image_cache_types.dart';
 
+export 'src/gobely_cached_image_provider.dart';
 export 'src/gobely_image_cache_types.dart';
 
 class GobelyImageCache implements GobelyImageCacheStore {
@@ -30,6 +32,13 @@ class GobelyImageCache implements GobelyImageCacheStore {
        );
 
   static final GobelyImageCache shared = GobelyImageCache();
+
+  static GobelyCachedImageProvider provider(
+    String sourceUrl, {
+    double scale = 1.0,
+  }) {
+    return GobelyCachedImageProvider(sourceUrl, cache: shared, scale: scale);
+  }
 
   static const String _gobelyAssetsHost = 'gobely-assets.b-cdn.net';
   static const Set<String> _transformationParameters = <String>{

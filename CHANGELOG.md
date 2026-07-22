@@ -5,6 +5,7 @@
 - Add a separate persistent 135/150 MB image cache for iOS and Android.
 - Add deterministic 1080px WebP feed URLs, two-download concurrency, and the
   approved current/next-3/next-10 photo and carousel prefetch policy.
+- Add a Flutter `ImageProvider` backed by the persistent image cache.
 
 ## 0.1.0
 

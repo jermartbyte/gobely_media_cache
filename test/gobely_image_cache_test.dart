@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gobely_media_cache/gobely_image_cache.dart';
 
@@ -18,6 +19,24 @@ void main() {
     expect(
       cache.canonicalUrl('https://example.com/photo.jpg'),
       'https://example.com/photo.jpg',
+    );
+  });
+
+  test('image provider keys share the canonical cached asset', () async {
+    final cache = GobelyImageCache();
+    final first = GobelyCachedImageProvider(
+      'https://gobely-assets.b-cdn.net/posts/example.jpg?width=400',
+      cache: cache,
+    );
+    final second = GobelyCachedImageProvider(
+      'https://gobely-assets.b-cdn.net/posts/example.jpg?quality=20',
+      cache: cache,
+    );
+
+    expect(first, second);
+    expect(
+      (await first.obtainKey(const ImageConfiguration())).url,
+      'https://gobely-assets.b-cdn.net/posts/example.jpg?format=webp&quality=85&upscaling=off&width=1080',
     );
   });
 

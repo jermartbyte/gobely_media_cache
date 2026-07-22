@@ -13,6 +13,8 @@ Native persistent media cache for Gobely's Flutter/FlutterFlow feed.
 - Persistent metadata, pinning, touch/LRU operations, and 450/500 MB limits.
 - Cross-platform persistent feed-image cache with deterministic Bunny 1080px
   WebP URLs, at most two downloads, and independent 135/150 MB LRU limits.
+- Flutter `ImageProvider` integration through
+  `GobelyImageCache.provider(url)` for photos and carousel images.
 - Post-window image policy: current and next three carousels are complete;
   carousel posts four through ten prefetch only their cover; photos prefetch
   through the next ten posts.
