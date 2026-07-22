@@ -75,7 +75,7 @@ class GobelyImageCache implements GobelyImageCacheStore {
       ..['quality'] = '$feedImageQuality'
       ..['upscaling'] = 'off'
       ..['width'] = '$feedImageWidth';
-    return uri.replace(queryParameters: parameters, fragment: null).toString();
+    return uri.replace(queryParameters: parameters, fragment: '').toString();
   }
 
   @override
