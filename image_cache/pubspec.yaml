@@ -1,6 +1,6 @@
 name: gobely_image_cache
 description: Persistent feed image cache and navigation-window policy for Gobely.
-version: 0.1.1
+version: 0.1.2
 homepage: https://gobely.com
 
 environment:

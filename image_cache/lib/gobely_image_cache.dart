@@ -52,6 +52,7 @@ class GobelyImageCache implements GobelyImageCacheStore {
   final int feedImageWidth;
   final int feedImageQuality;
   final GobelyImageCacheBackend _backend;
+  bool? _webpDerivativesAvailable;
 
   @override
   Future<void> initialize() => _backend.initialize();
@@ -79,8 +80,11 @@ class GobelyImageCache implements GobelyImageCacheStore {
   }
 
   @override
-  Future<GobelyImageCachePayload> load(String sourceUrl) {
-    return _backend.load(canonicalUrl(sourceUrl));
+  Future<GobelyImageCachePayload> load(String sourceUrl) async {
+    final payload = await _backend.load(canonicalUrl(sourceUrl));
+    _webpDerivativesAvailable =
+        payload.contentType.toLowerCase() == 'image/webp';
+    return payload;
   }
 
   @override
@@ -94,7 +98,15 @@ class GobelyImageCache implements GobelyImageCacheStore {
         .map((url) => url.trim())
         .where((url) => url.isNotEmpty)
         .toSet();
-    if (urls.isEmpty) return;
+    if (urls.isEmpty || _webpDerivativesAvailable == false) return;
+
+    if (_webpDerivativesAvailable == null) {
+      final probeUrl = urls.first;
+      await load(probeUrl);
+      urls.remove(probeUrl);
+    }
+    if (_webpDerivativesAvailable != true || urls.isEmpty) return;
+
     await Future.wait<void>(
       urls.map((url) async {
         await load(url);

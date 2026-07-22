@@ -58,4 +58,49 @@ void main() {
     expect(restored.bytes, downloaded.bytes);
     expect((await secondCache.stats()).entryCount, 1);
   });
+
+  test(
+    'does not prefetch originals and enables itself after WebP appears',
+    () async {
+      final temporaryDirectory = await Directory.systemTemp.createTemp(
+        'gobely-image-cache-probe-test-',
+      );
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var servesWebp = false;
+      var requestCount = 0;
+      addTearDown(() async {
+        await server.close(force: true);
+        await temporaryDirectory.delete(recursive: true);
+      });
+      server.listen((request) async {
+        requestCount++;
+        request.response.headers.contentType = servesWebp
+            ? ContentType('image', 'webp')
+            : ContentType('image', 'jpeg');
+        request.response.add(<int>[82, 73, 70, 70, requestCount]);
+        await request.response.close();
+      });
+      String url(String name) =>
+          'http://${server.address.address}:${server.port}/$name';
+      final cache = GobelyImageCache(
+        rootDirectoryPath: temporaryDirectory.path,
+      );
+
+      await cache.prefetch(<String>[url('probe.jpg'), url('next.jpg')]);
+      expect(requestCount, 1);
+      expect((await cache.stats()).entryCount, 0);
+
+      await cache.prefetch(<String>[url('another.jpg')]);
+      expect(requestCount, 1);
+
+      servesWebp = true;
+      final visible = await cache.load(url('visible.webp'));
+      expect(visible.contentType, 'image/webp');
+      expect(visible.persisted, isTrue);
+
+      await cache.prefetch(<String>[url('ahead-1.webp'), url('ahead-2.webp')]);
+      expect(requestCount, 4);
+      expect((await cache.stats()).entryCount, 3);
+    },
+  );
 }
