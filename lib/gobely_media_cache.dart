@@ -4,7 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'gobely_image_cache.dart';
 import 'gobely_media_cache_platform_interface.dart';
+
+export 'gobely_image_cache.dart';
 
 enum GobelyVideoCacheState {
   missing,
@@ -210,14 +213,41 @@ class GobelyMediaWindowItem {
   const GobelyMediaWindowItem({
     required this.postId,
     this.videoUrl,
+    this.photoUrl,
+    this.carouselUrls = const <String>[],
     String? videoAssetId,
   }) : videoAssetId = videoAssetId ?? 'post:$postId';
 
   final String postId;
   final String? videoUrl;
+  final String? photoUrl;
+  final List<String> carouselUrls;
   final String videoAssetId;
 
   bool get hasVideo => videoUrl != null && videoUrl!.isNotEmpty;
+
+  bool get hasPhoto => photoUrl != null && photoUrl!.isNotEmpty;
+
+  bool get hasCarousel => carouselUrls.any((url) => url.trim().isNotEmpty);
+
+  List<String> get currentImageUrls {
+    if (hasPhoto) return <String>[photoUrl!.trim()];
+    if (hasCarousel) {
+      return carouselUrls
+          .map((url) => url.trim())
+          .where((url) => url.isNotEmpty)
+          .toList(growable: false);
+    }
+    return const <String>[];
+  }
+
+  List<String> imageUrlsForAheadOffset(int offset) {
+    if (offset <= 0) return currentImageUrls;
+    if (hasPhoto) return <String>[photoUrl!.trim()];
+    if (!hasCarousel) return const <String>[];
+    final values = currentImageUrls;
+    return offset <= 3 ? values : <String>[values.first];
+  }
 }
 
 @immutable
@@ -255,23 +285,30 @@ class GobelyMediaWindowPolicy {
 class GobelyMediaWindowCoordinator {
   GobelyMediaWindowCoordinator({
     GobelyMediaCache cache = const GobelyMediaCache(),
+    GobelyImageCacheStore? imageCache,
     this.policy = const GobelyMediaWindowPolicy(),
+    this.enableVideoCache = true,
     this.onError,
-  }) : _cache = cache;
+  }) : _cache = cache,
+       _imageCache = imageCache ?? GobelyImageCache.shared;
 
   final GobelyMediaCache _cache;
+  final GobelyImageCacheStore _imageCache;
   final GobelyMediaWindowPolicy policy;
+  final bool enableVideoCache;
   final void Function(Object error, StackTrace stackTrace)? onError;
 
   final Set<String> _managedAssetIds = <String>{};
   Timer? _settleTimer;
   Completer<void>? _pendingCompletion;
   String? _pinnedAssetId;
+  Set<String> _pinnedImageUrls = <String>{};
   int _generation = 0;
   bool _disposed = false;
 
-  Future<void> initialize() {
-    return _cache.configure();
+  Future<void> initialize() async {
+    await _imageCache.initialize();
+    if (enableVideoCache) await _cache.configure();
   }
 
   Future<void> updateWindow({
@@ -336,6 +373,9 @@ class GobelyMediaWindowCoordinator {
     if (pinned != null) {
       await _attempt(() => _cache.setPinned(pinned, pinned: false));
     }
+    final pinnedImages = _pinnedImageUrls;
+    _pinnedImageUrls = <String>{};
+    await _attempt(() => _imageCache.setPinned(pinnedImages, pinned: false));
   }
 
   void _runUpdate({
@@ -365,10 +405,16 @@ class GobelyMediaWindowCoordinator {
     required int generation,
   }) async {
     if (!_isCurrent(generation)) return;
-    final networkClass = explicitNetworkClass ?? await _resolveNetworkClass();
+    final networkClass =
+        explicitNetworkClass ??
+        (enableVideoCache
+            ? await _resolveNetworkClass()
+            : GobelyCacheNetworkClass.wifi);
     if (!_isCurrent(generation)) return;
 
-    final entries = await _cache.entries();
+    final entries = enableVideoCache
+        ? await _cache.entries()
+        : const <GobelyVideoCacheEntry>[];
     if (!_isCurrent(generation)) return;
     final entriesById = <String, GobelyVideoCacheEntry>{
       for (final entry in entries) entry.assetId: entry,
@@ -383,7 +429,16 @@ class GobelyMediaWindowCoordinator {
     final currentAssetId = currentItem?.hasVideo == true
         ? currentItem!.videoAssetId
         : null;
-    await _movePin(currentAssetId, generation: generation);
+    if (enableVideoCache) {
+      await _movePin(currentAssetId, generation: generation);
+    }
+    if (!_isCurrent(generation)) return;
+
+    await _applyImageWindow(
+      items: items,
+      currentIndex: currentIndex,
+      generation: generation,
+    );
     if (!_isCurrent(generation)) return;
 
     final aheadCount = policy.nextPostsFor(networkClass);
@@ -412,7 +467,10 @@ class GobelyMediaWindowCoordinator {
         .toSet();
     if (currentAssetId != null) desiredAssetIds.add(currentAssetId);
 
-    for (final assetId in _managedAssetIds.toList(growable: false)) {
+    for (final assetId
+        in enableVideoCache
+            ? _managedAssetIds.toList(growable: false)
+            : const <String>[]) {
       if (!_isCurrent(generation)) return;
       final entry = entriesById[assetId];
       final outsideWindow = !retainedAssetIds.contains(assetId);
@@ -428,7 +486,7 @@ class GobelyMediaWindowCoordinator {
       }
     }
 
-    if (currentItem?.hasVideo == true) {
+    if (enableVideoCache && currentItem?.hasVideo == true) {
       await _ensureVideo(currentItem!, entriesById, generation: generation);
       if (!_isCurrent(generation)) return;
       await _attempt(
@@ -438,10 +496,46 @@ class GobelyMediaWindowCoordinator {
       _pinnedAssetId = currentItem.videoAssetId;
     }
 
-    for (final item in desiredAhead) {
+    for (final item
+        in enableVideoCache ? desiredAhead : const <GobelyMediaWindowItem>[]) {
       if (!_isCurrent(generation)) return;
       await _ensureVideo(item, entriesById, generation: generation);
     }
+  }
+
+  Future<void> _applyImageWindow({
+    required List<GobelyMediaWindowItem> items,
+    required int currentIndex,
+    required int generation,
+  }) async {
+    final currentUrls = items.isEmpty
+        ? const <String>[]
+        : items[currentIndex].currentImageUrls;
+    final previousPinned = _pinnedImageUrls;
+    final currentSet = currentUrls.toSet();
+    final noLongerPinned = previousPinned.difference(currentSet);
+    if (noLongerPinned.isNotEmpty) {
+      await _attempt(
+        () => _imageCache.setPinned(noLongerPinned, pinned: false),
+      );
+    }
+    if (!_isCurrent(generation)) return;
+    if (currentSet.isNotEmpty) {
+      await _attempt(() => _imageCache.setPinned(currentSet, pinned: true));
+    }
+    _pinnedImageUrls = currentSet;
+
+    final desired = <String>{...currentUrls};
+    final end = (currentIndex + policy.nextPostsOnWifi + 1).clamp(
+      0,
+      items.length,
+    );
+    for (var index = currentIndex + 1; index < end; index++) {
+      final offset = index - currentIndex;
+      desired.addAll(items[index].imageUrlsForAheadOffset(offset));
+    }
+    if (desired.isEmpty || !_isCurrent(generation)) return;
+    await _attempt(() => _imageCache.prefetch(desired));
   }
 
   Future<void> _ensureVideo(
@@ -481,6 +575,7 @@ class GobelyMediaWindowCoordinator {
     required String? currentAssetId,
     required int generation,
   }) async {
+    if (!enableVideoCache) return;
     final entries = await _cache.entries();
     for (final entry in entries) {
       if (!_isCurrent(generation)) return;

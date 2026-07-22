@@ -3,6 +3,53 @@ import 'package:gobely_media_cache/gobely_media_cache.dart';
 import 'package:gobely_media_cache/gobely_media_cache_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
+class WindowFakeImageCache implements GobelyImageCacheStore {
+  final List<String> prefetched = <String>[];
+  final List<(Set<String>, bool)> pinChanges = <(Set<String>, bool)>[];
+
+  @override
+  Future<GobelyImageCachePayload?> cached(String sourceUrl) async => null;
+
+  @override
+  String canonicalUrl(String sourceUrl) => sourceUrl;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<GobelyImageCachePayload> load(String sourceUrl) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> prefetch(Iterable<String> sourceUrls) async {
+    prefetched.addAll(sourceUrls);
+  }
+
+  @override
+  Future<void> prune() async {}
+
+  @override
+  Future<void> setPinned(
+    Iterable<String> sourceUrls, {
+    required bool pinned,
+  }) async {
+    pinChanges.add((sourceUrls.toSet(), pinned));
+  }
+
+  @override
+  Future<GobelyImageCacheStats> stats() async {
+    return const GobelyImageCacheStats(
+      totalBytes: 0,
+      softLimitBytes: 1,
+      hardLimitBytes: 2,
+      entryCount: 0,
+      activeDownloads: 0,
+      queuedDownloads: 0,
+    );
+  }
+}
+
 class WindowFakePlatform extends GobelyMediaCachePlatform
     with MockPlatformInterfaceMixin {
   final Map<String, Map<Object?, Object?>> cacheEntries = {};
@@ -104,12 +151,15 @@ void markReady(WindowFakePlatform platform) {
 
 void main() {
   late WindowFakePlatform platform;
+  late WindowFakeImageCache imageCache;
   late GobelyMediaWindowCoordinator coordinator;
 
   setUp(() {
     platform = WindowFakePlatform();
+    imageCache = WindowFakeImageCache();
     GobelyMediaCachePlatform.instance = platform;
     coordinator = GobelyMediaWindowCoordinator(
+      imageCache: imageCache,
       policy: const GobelyMediaWindowPolicy(settleDelay: Duration.zero),
     );
   });
@@ -197,4 +247,48 @@ void main() {
     );
     expect(platform.removed, isNot(contains('post:12')));
   });
+
+  test(
+    'image window keeps complete nearby carousels and distant covers',
+    () async {
+      final items = List<GobelyMediaWindowItem>.generate(
+        11,
+        (index) => GobelyMediaWindowItem(
+          postId: '$index',
+          carouselUrls: <String>['c${index}a', 'c${index}b'],
+        ),
+      );
+
+      await coordinator.updateWindow(items: items, currentIndex: 0);
+
+      expect(imageCache.prefetched.toSet(), <String>{
+        'c0a',
+        'c0b',
+        'c1a',
+        'c1b',
+        'c2a',
+        'c2b',
+        'c3a',
+        'c3b',
+        'c4a',
+        'c5a',
+        'c6a',
+        'c7a',
+        'c8a',
+        'c9a',
+        'c10a',
+      });
+      expect(imageCache.prefetched, isNot(contains('c4b')));
+      expect(imageCache.prefetched, isNot(contains('c10b')));
+      expect(
+        imageCache.pinChanges.any(
+          (change) =>
+              change.$2 &&
+              change.$1.length == 2 &&
+              change.$1.containsAll(<String>{'c0a', 'c0b'}),
+        ),
+        isTrue,
+      );
+    },
+  );
 }

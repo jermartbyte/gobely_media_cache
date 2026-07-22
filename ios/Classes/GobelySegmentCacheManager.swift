@@ -190,7 +190,7 @@ final class GobelyMediaCacheManager: NSObject {
           !assetId.isEmpty,
           let rawURL = arguments["url"] as? String,
           let url = URL(string: rawURL),
-          url.scheme == "https",
+          isAllowedSourceURL(url),
           let target = (arguments["minimumDurationSeconds"] as? NSNumber)?.doubleValue,
           target > 0,
           let preferredHeight = (arguments["preferredHeight"] as? NSNumber)?.intValue,
@@ -815,6 +815,14 @@ final class GobelyMediaCacheManager: NSObject {
           !assetId.isEmpty
     else { return nil }
     return assetId
+  }
+
+  private func isAllowedSourceURL(_ url: URL) -> Bool {
+    if url.scheme?.lowercased() == "https" { return true }
+    guard url.scheme?.lowercased() == "http",
+          let host = url.host?.lowercased()
+    else { return false }
+    return host == "localhost" || host == "127.0.0.1" || host == "::1"
   }
 
   private func loadMetadata() {

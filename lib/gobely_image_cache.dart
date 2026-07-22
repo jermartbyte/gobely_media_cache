@@ -1,0 +1,108 @@
+import 'dart:collection';
+
+import 'src/gobely_image_cache_backend_stub.dart'
+    if (dart.library.io) 'src/gobely_image_cache_backend_io.dart';
+import 'src/gobely_image_cache_types.dart';
+
+export 'src/gobely_image_cache_types.dart';
+
+class GobelyImageCache implements GobelyImageCacheStore {
+  GobelyImageCache({
+    this.feedImageWidth = 1080,
+    this.feedImageQuality = 85,
+    int softLimitBytes = 135 * 1024 * 1024,
+    int hardLimitBytes = 150 * 1024 * 1024,
+    int maxConcurrentDownloads = 2,
+    int maximumResponseBytes = 20 * 1024 * 1024,
+    bool requireWebpForPersistence = true,
+    String? rootDirectoryPath,
+  }) : assert(feedImageWidth > 0),
+       assert(feedImageQuality >= 0 && feedImageQuality <= 100),
+       assert(softLimitBytes > 0),
+       assert(hardLimitBytes >= softLimitBytes),
+       _backend = createGobelyImageCacheBackend(
+         softLimitBytes: softLimitBytes,
+         hardLimitBytes: hardLimitBytes,
+         maxConcurrentDownloads: maxConcurrentDownloads,
+         maximumResponseBytes: maximumResponseBytes,
+         requireWebpForPersistence: requireWebpForPersistence,
+         rootDirectoryPath: rootDirectoryPath,
+       );
+
+  static final GobelyImageCache shared = GobelyImageCache();
+
+  static const String _gobelyAssetsHost = 'gobely-assets.b-cdn.net';
+  static const Set<String> _transformationParameters = <String>{
+    'format',
+    'quality',
+    'upscaling',
+    'width',
+  };
+
+  final int feedImageWidth;
+  final int feedImageQuality;
+  final GobelyImageCacheBackend _backend;
+
+  @override
+  Future<void> initialize() => _backend.initialize();
+
+  @override
+  String canonicalUrl(String sourceUrl) {
+    final trimmed = sourceUrl.trim();
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || uri.host.toLowerCase() != _gobelyAssetsHost) {
+      return trimmed;
+    }
+
+    final parameters = SplayTreeMap<String, String>();
+    for (final entry in uri.queryParameters.entries) {
+      if (!_transformationParameters.contains(entry.key.toLowerCase())) {
+        parameters[entry.key] = entry.value;
+      }
+    }
+    parameters
+      ..['format'] = 'webp'
+      ..['quality'] = '$feedImageQuality'
+      ..['upscaling'] = 'off'
+      ..['width'] = '$feedImageWidth';
+    return uri.replace(queryParameters: parameters, fragment: null).toString();
+  }
+
+  @override
+  Future<GobelyImageCachePayload> load(String sourceUrl) {
+    return _backend.load(canonicalUrl(sourceUrl));
+  }
+
+  @override
+  Future<GobelyImageCachePayload?> cached(String sourceUrl) {
+    return _backend.cached(canonicalUrl(sourceUrl));
+  }
+
+  @override
+  Future<void> prefetch(Iterable<String> sourceUrls) async {
+    final urls = sourceUrls
+        .map((url) => url.trim())
+        .where((url) => url.isNotEmpty)
+        .toSet();
+    if (urls.isEmpty) return;
+    await Future.wait<void>(
+      urls.map((url) async {
+        await load(url);
+      }),
+    );
+  }
+
+  @override
+  Future<void> setPinned(Iterable<String> sourceUrls, {required bool pinned}) {
+    return _backend.setPinned(
+      sourceUrls.map(canonicalUrl).where((url) => url.isNotEmpty).toSet(),
+      pinned: pinned,
+    );
+  }
+
+  @override
+  Future<void> prune() => _backend.prune();
+
+  @override
+  Future<GobelyImageCacheStats> stats() => _backend.stats();
+}
