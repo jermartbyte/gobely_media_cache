@@ -6,6 +6,7 @@
 - Add deterministic 1080px WebP feed URLs, two-download concurrency, and the
   approved current/next-3/next-10 photo and carousel prefetch policy.
 - Add a Flutter `ImageProvider` backed by the persistent image cache.
+- Keep `path_provider` compatible with FlutterFlow's 2.1.4 constraint.
 
 ## 0.1.0
 
