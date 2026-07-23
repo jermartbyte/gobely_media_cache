@@ -184,7 +184,10 @@ class GobelyMediaCache {
     required String assetId,
     required String url,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return url;
+    final nativeCachePlatform =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android;
+    if (kIsWeb || !nativeCachePlatform) return url;
     return GobelyMediaCachePlatform.instance.playbackUrl(
       assetId: assetId,
       url: url,

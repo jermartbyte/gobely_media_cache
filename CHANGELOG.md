@@ -1,3 +1,13 @@
+## 0.3.0
+
+- Add persistent Android HLS caching with Media3 `SimpleCache`.
+- Add a loopback HLS proxy shared by prefetch and the existing `video_player`.
+- Match the iOS 15-second, best-variant-up-to-720p, two-download and 450/500 MB
+  LRU policy.
+- Persist Android cache metadata, pinning and network classification.
+- Validate Android playback, cache reuse, concurrency, LRU and sustained quota
+  pressure on an Android 16 API 36 emulator.
+
 ## 0.2.0
 
 - Add deterministic physical iOS quota pressure coverage using loopback HLS.

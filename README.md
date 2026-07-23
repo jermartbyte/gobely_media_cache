@@ -6,6 +6,8 @@ Native persistent media cache for Gobely's Flutter/FlutterFlow feed.
 
 - iOS HLS segment cache through a local `KTVHTTPCache` proxy shared with
   `AVPlayer`.
+- Android HLS segment cache through Media3 `SimpleCache` and a loopback proxy
+  shared with the existing `video_player`.
 - Gobely-owned `EXTINF` planning that stores complete segments for at least 15
   seconds, or the full asset when it is shorter.
 - Best available variant up to 720p, including its multiplexed audio.
@@ -24,10 +26,8 @@ Native persistent media cache for Gobely's Flutter/FlutterFlow feed.
 - Diagnostic app plus physical-device tests for persistence, playback,
   concurrency, pinning and LRU cleanup.
 
-The package currently registers native video code only on iOS. The Dart image
-cache works on iOS and Android. Android HLS caching still requires Media3 behind
-the same video contract; ordinary remote playback remains outside this plugin
-meanwhile.
+The package registers native HLS caching on iOS and Android under the same Dart
+contract. The Dart image cache also works on both platforms.
 
 ## FlutterFlow dependency
 
@@ -73,6 +73,19 @@ flutter drive \
   --driver=test_driver/integration_test.dart \
   --target=integration_test/video_player_bridge_integration_test.dart \
   -d <ios-device-id> --profile
+flutter test integration_test/android_media3_integration_test.dart \
+  -d <android-device-id>
+flutter test integration_test/video_player_bridge_integration_test.dart \
+  -d <android-device-id> \
+  --dart-define=GOBELY_TEST_VIDEO_D_URL=<authorized-fixture>
+flutter test integration_test/concurrency_lru_integration_test.dart \
+  -d <android-device-id> \
+  --dart-define=GOBELY_TEST_VIDEO_A_URL=<authorized-fixture> \
+  --dart-define=GOBELY_TEST_VIDEO_B_URL=<authorized-fixture> \
+  --dart-define=GOBELY_TEST_VIDEO_C_URL=<authorized-fixture>
+flutter test integration_test/quota_pressure_integration_test.dart \
+  -d <android-device-id> \
+  --dart-define=GOBELY_TEST_VIDEO_D_URL=<authorized-fixture>
 ```
 
 Physical integration tests receive authorized Bunny fixtures through private
