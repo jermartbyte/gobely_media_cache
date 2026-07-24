@@ -1,10 +1,10 @@
 name: gobely_media_cache
 description: Native persistent media cache and HLS playback for Gobely.
-version: 0.3.0
+version: 0.3.1
 homepage: https://gobely.com
 
 environment:
-  sdk: ^3.10.7
+  sdk: '>=3.10.4 <4.0.0'
   flutter: '>=3.3.0'
 
 dependencies:
